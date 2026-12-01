@@ -7,9 +7,9 @@
 #include <Adafruit_SSD1306.h>
 #include <Adafruit_Sensor.h> 
 #include <Adafruit_BMP280.h>
-#include <SD.h>
-#include <WiFi.h>
-#include <WebServer.h>
+#include <SD.h> // (Kyle) SD card library used for data logging (lab 5)
+#include <WiFi.h> // (Kyle) WiFi library used for web server (lab 7)
+#include <WebServer.h> // (Kyle) lets the esp32 answer browser requests (lab 7)
 #include <ArduinoJson.h>
 
 // Global variables
@@ -22,7 +22,7 @@
 #define POT_PIN 34 
 #define GREEN_LED 25
 #define RED_LED 26
-#define HELP_BUTTON 32 
+#define HELP_BUTTON 32 // (Kyle) help button pin
 #define SCREEN_WIDTH 128 
 #define SCREEN_HEIGHT 64
 #define OLED_CLK 18
@@ -63,8 +63,8 @@ Adafruit_BMP280 bmp;
 //BMP average temperature variable
 float avgtemp = 0;
 
- // TEMPORARY VARIABLE FOR TESTING PURPOSES (will change later)
- int fanLevel = 2; // Fan level (0-3) to be changed based on temperature readings
+ // Fan speed variable
+ int fanLevel = 0; // Variable to store the current fan speed level (0-255)
  
 
 // Events and Status Byte
@@ -99,7 +99,7 @@ float avgtemp = 0;
   const unsigned long CHECKOUT_TIME = 60000; // Checkout time stays on for 10 secs
   const unsigned long WARNING_TIME = 5000; // Warning time stays on for 5 secs
   unsigned long CHECKIN_TIME = 0; // last checkIn time when it was called
-  bool warningGiven = false;
+  bool warningGiven = false; // Flag to show if the warning has been given
 
 
 
@@ -108,8 +108,8 @@ float avgtemp = 0;
 
 // starts SD card and creates csv file
   void startLogging() {
-    Serial.println("Starting SD card...");
-    if (SD.begin(chipselect) == true) {
+    Serial.println("Starting SD card..."); // Start the SD card
+    if (SD.begin(chipselect) == true) { // If the SD card is found, print "SD Card Found!" to the serial monitor
       Serial.println("SD Card Found!");
 
     // Write the header to the CSV file if it doesn't exist
@@ -119,7 +119,7 @@ float avgtemp = 0;
         dataFile.close();
     }
   }
-  else 
+  else // If the SD card is not found, print "SD Card not found" to the serial monitor
   {
     Serial.println("SD Card not found");
   }
@@ -127,15 +127,15 @@ float avgtemp = 0;
 
 
 // Logs event to the csv file
-  void logEvent(String event) {
-    dataFile = SD.open("/datalog.csv", FILE_APPEND);
-    if (dataFile) {
-      dataFile.print(millis());
-      dataFile.print(",");
-      dataFile.println(event);
-      dataFile.close();
-      Serial.print("Logged: ");
-      Serial.println(event);
+  void logEvent(String event) { // This function logs the event to the SD card
+    dataFile = SD.open("/datalog.csv", FILE_APPEND); // Open the file in append mode
+    if (dataFile) { // If the file is opened successfully, write the event to the file
+      dataFile.print(millis()); // Write the time in milliseconds since the program started
+      dataFile.print(","); // Write a comma to separate the time and event
+      dataFile.println(event); // Write the event to the file
+      dataFile.close(); // Close the file
+      Serial.print("Logged: "); 
+      Serial.println(event); 
   }
   else 
   {
@@ -285,6 +285,7 @@ void PWM(){
     fanspeed = constrain((avgtemp-setpoint)* 51, 0, 255); //the 0 next to the 51 is the degree, so if it's 1, then 1*51 = 51 out of 255(20% speed)
                                                           //constrain caps the value at 255, so if there's a 6 degree difference, it will not go past 255(100% speed)                                   
      }
+  fanLevel = fanspeed; // Kyle: added this line to update the global fanLevel variable with the current fan speed
   ledcWrite(FAN_PIN, fanspeed); //attach the fanspeed variable, IF ERROR, CHANGE IT TO ledcWrite(FAN_PIN, fanspeed);
 }
 
@@ -302,8 +303,8 @@ void PWM(){
   void IRAM_ATTR helpButton_ISR() {
 
     // Ignore presses less than 200 ms apart (debounce)
-    if (millis() - lastHelpTime > 200) {
-      lastHelpTime = millis();
+    if (millis() - lastHelpTime > 200) { 
+      lastHelpTime = millis(); // Update the last help time
       helpFlag = true; // Set the help flag to true
     }
   }
@@ -311,9 +312,9 @@ void PWM(){
 
 // Prints the status byte as 8 binary digits
   void printStatusByte() {
-    Serial.print("Status Byte: ");
-    for (int i =7; i >= 0; i--) {
-      Serial.print((statusByte >> i) & 1);
+    Serial.print("Status Byte: "); // Print the status byte label
+    for (int i =7; i >= 0; i--) { // Loop through each bit of the status byte from 7 to 0
+      Serial.print((statusByte >> i) & 1); // Print the value of the current bit (0 or 1)
     }
     Serial.println();
   }
@@ -322,8 +323,8 @@ void PWM(){
 
 // this runs when someone opens /data, and sends the room data as JSON
 void handleData() {
-  Serial.println("data route accessed");
-  JsonDocument doc;
+  Serial.println("data route accessed"); // log to serial monitor that the /data route was accessed
+  JsonDocument doc; // create a JSON document to hold the data
 
   if (roomOccupied == true) { // is room occupied?
     doc ["room"] = "occupied"; // Yes: add room occupied to the JSON document
@@ -345,9 +346,9 @@ void handleData() {
   roomOccupied = false; // the room is free again
   statusByte &= ~OCCUPIED_MASK; // clear bit 0
   blinking = false; // stop blinking
-    digitalWrite(RED_LED, LOW);
-    digitalWrite(GREEN_LED, LOW);
-  Serial.print("Auto Checkout!");
+    digitalWrite(RED_LED, LOW); // turn off the red LED
+    digitalWrite(GREEN_LED, LOW); // turn off the green LED
+  Serial.print("Auto Checkout!"); // print to serial monitor that the auto checkout has occurred
   logEvent("AUTO_CHECKOUT"); // log it to the SD card
   OLEDupdate(); // show "Room: Free"
   }
@@ -360,15 +361,15 @@ Serial.begin(115200);
 SPI.begin(); //initalize SPI communication
 Wire.begin(); //For I2C communication
 startLogging(); // Start SD card logging
-rfid.PCD_Init();
+rfid.PCD_Init(); 
 display.begin(SSD1306_SWITCHCAPVCC); //Starts the OLED display
 delay(10);
 
 
 // Wi-Fi access point
   WiFi.softAP(ssid, password); // creates the wifi network with name/password
-    Serial.print("IP address: ");
-    Serial.println(WiFi.softAPIP()); // prints the esp32's ip address
+    Serial.print("IP address: "); 
+    Serial.println(WiFi.softAPIP()); // prints the IP address of the ESP32 to the serial monitor
 
 // Routes for the web server
   server.on("/data", handleData); // when browser asks for /data, call handleData();
@@ -458,31 +459,31 @@ if (rfid.PICC_IsNewCardPresent() == true && rfid.PICC_ReadCardSerial() == true)
 
 
  // Timer: help request ends after help time
-  if ((statusByte & HELP_MASK) && millis() - helpStart >= HELP_TIME) 
+  if ((statusByte & HELP_MASK) && millis() - helpStart >= HELP_TIME) // check if help time has expired
   {
-    statusByte &= ~HELP_MASK;
+    statusByte &= ~HELP_MASK; // clear the help bit
   }
  
   
  // Timer: automatic checkout with warning first
  if (roomOccupied == true) {
-  if (warningGiven == false && millis() - CHECKIN_TIME >= CHECKOUT_TIME - WARNING_TIME) { // warning time is up
+  if (warningGiven == false && millis() - CHECKIN_TIME >= CHECKOUT_TIME - WARNING_TIME) { // check if warning time has passed and warning has not been given yet
     warningGiven = true; // set the warning flag to true
     Serial.println("warning: auto checkout in 5 seconds"); // print warning message
     blinking = true; // start blinking the red LED
     lastblinktime = millis(); // reset the blink timer
   }
 
-  if (millis() - CHECKIN_TIME >= CHECKOUT_TIME) {   // time is up
-    autoCheckout();
+  if (millis() - CHECKIN_TIME >= CHECKOUT_TIME) {   // check if checkout time has passed
+    autoCheckout(); // call the auto checkout handler
   }
  }
 
 
  // Print the byte only when it changes
-  if (statusByte != lastPrintedStatus){
-    lastPrintedStatus = statusByte;
-    printStatusByte();
+  if (statusByte != lastPrintedStatus){ // check if the status byte has changed since the last print
+    lastPrintedStatus = statusByte; // update the last printed status byte
+    printStatusByte(); // print the new status byte to the serial monitor
   }
   PWM(); //CALL THE PWM FUNCTION, SO IT LOOPS CONTINIOUSLY
 }

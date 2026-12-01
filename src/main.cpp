@@ -274,7 +274,7 @@ void onCardScanned(String uid) //Used lab 9 for this
 //PWM FUNCTION
 void PWM(){
   int potValue = analogRead(POT_PIN);
-  float setpoint = map(potValue, 0, 4095, 180, 300) / 10.0; //Map 0-4095 to 18 and 30 degree Celsius, keep 1 decimal place
+  float setpoint = map(potValue, 0, 4095, 180, 230) / 10.0; //Map 0-4095 to 18 and 23 degree Celsius, keep 1 decimal place
   if(avgtemp > setpoint){
     statusByte |= TOO_HOT_MASK; //Set the bit
      }else{

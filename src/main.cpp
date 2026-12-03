@@ -283,7 +283,7 @@ void PWM(){
     int fanspeed = 0; //Create a variable for the speed of the fan
     if(roomOccupied && avgtemp > setpoint){
     fanspeed = constrain((avgtemp-setpoint)* 51, 0, 255); //the 0 next to the 51 is the degree, so if it's 1, then 1*51 = 51 out of 255(20% speed)
-                                                          //constrain caps the value at 255, so if there's a 6 degree difference, it will not go past 255(100% speed)                                   
+                                                          //constrain caps the value at 255, so if there's a 5 degree difference, it will not go past 255(100% speed)                                   
      }
   fanLevel = fanspeed; // Kyle: added this line to update the global fanLevel variable with the current fan speed
   ledcWrite(FAN_PIN, fanspeed); //attach the fanspeed variable, IF ERROR, CHANGE IT TO ledcWrite(FAN_PIN, fanspeed);

@@ -22,7 +22,7 @@
 #define POT_PIN 34 
 #define GREEN_LED 25
 #define RED_LED 26
-#define HELP_BUTTON 32 // (Kyle) help button pin
+#define HELP_BUTTON 32 // (Kyle) help button pin (lab 10 with input_pullup)
 #define SCREEN_WIDTH 128 
 #define SCREEN_HEIGHT 64
 #define OLED_CLK 18
@@ -64,10 +64,12 @@ Adafruit_BMP280 bmp;
 float avgtemp = 0;
 
  // Fan speed variable
- int fanLevel = 0; // Variable to store the current fan speed level (0-255)
+ int fanLevel = 0; // current fan PWM duty cycle (0-255) read by handleData function for /data page (lab 12 PWM duty cycle)
  
 
 // Events and Status Byte
+// Sources: Lecture 2, Lab 2 and Lab 3 (bit masks and bitwise operators)
+// Lecture 8 and Lab 10 (interrupt, flag pattern, millis() timers)
  // Status Byte Bit Masks
   const byte OCCUPIED_MASK = 0b00000001; // Bit 0: Room occupied
   const byte TOO_HOT_MASK = 0b00000010; // Bit 1: Room too hot
@@ -76,19 +78,19 @@ float avgtemp = 0;
   byte statusByte = 0; // Status byte starting value = 0 (all bits are 0, meaning room is free, temperature is normal, and help button is not pressed)
   byte lastPrintedStatus = 0; // Last printed status byte value
 
-   // Help button variables
+ // Help button variables: volatile because they change inside the ISR (Lab 10, Lecture 8)
   volatile bool helpFlag = false; // Flag to show if the help button has been pressed
   volatile unsigned long lastHelpTime = 0; // Time when the help button was pressed
 
- // Help button timing
+ // Help button timing: millis() timer, like ALARM_TIME in Lab 10
   const unsigned long HELP_TIME = 10000; // help stays on for 10 secs
   unsigned long helpStart = 0; // help button start time when it was called
 
-  // Data logging variables
+ // Data logging variables (Kyle) - Lab 5 (SD card over SPI, CSV file)
   const int chipselect = 4; // SD card CS pin 
   File dataFile; // File object for SD card
 
- // WiFi credentials
+ // WiFi access point and web server (Kyle) - Lab 7
  const char* ssid="Kyle ESP32"; //WiFi SSID
  const char* password="kyle123!"; //WiFi password
 
@@ -96,6 +98,7 @@ float avgtemp = 0;
 
  
 // Automatic Check-out after inactivity,from the enhanced feature
+// Same millis() timer pattern as the help button (Lab 10, Lecture 8)
   const unsigned long CHECKOUT_TIME = 60000; // Checkout time stays on for 10 secs
   const unsigned long WARNING_TIME = 5000; // Warning time stays on for 5 secs
   unsigned long CHECKIN_TIME = 0; // last checkIn time when it was called
@@ -106,7 +109,7 @@ float avgtemp = 0;
 //FUNCTIONS:
 
 
-// starts SD card and creates csv file
+// starts SD card and creates csv file - lab 5
   void startLogging() {
     Serial.println("Starting SD card..."); // Start the SD card
     if (SD.begin(chipselect) == true) { // If the SD card is found, print "SD Card Found!" to the serial monitor
@@ -126,7 +129,8 @@ float avgtemp = 0;
 }
 
 
-// Logs event to the csv file
+// (Kyle) Logs event to the csv file - Lab 5 (open / write / close, CSV)
+// FILE_APPEND: ESP32 SD library (Espressif arduino-esp32 docs), adds to the end instead of starting over
   void logEvent(String event) { // This function logs the event to the SD card
     dataFile = SD.open("/datalog.csv", FILE_APPEND); // Open the file in append mode
     if (dataFile) { // If the file is opened successfully, write the event to the file
@@ -290,7 +294,7 @@ void PWM(){
 }
 
 
-// Event handler for help request - called from loop()
+// Event handler for help request - called from loop(), never from the ISR (flag pattern, Lab 10)
   void onHelpRequested(){
     statusByte |= HELP_MASK; // set bit to 2
     helpStart = millis(); // start the help timer
@@ -299,7 +303,7 @@ void PWM(){
   }
 
 
-// Interrupt Service ROutines (ISRs) for the help button
+// Interrupt Service ROutines (ISRs) for the help button - lab 10, Lecture 8
   void IRAM_ATTR helpButton_ISR() {
 
     // Ignore presses less than 200 ms apart (debounce)
@@ -310,7 +314,7 @@ void PWM(){
   }
 
 
-// Prints the status byte as 8 binary digits
+// Prints the status byte as 8 binary digits - lab 2
   void printStatusByte() {
     Serial.print("Status Byte: "); // Print the status byte label
     for (int i =7; i >= 0; i--) { // Loop through each bit of the status byte from 7 to 0
@@ -322,6 +326,7 @@ void PWM(){
 
 
 // this runs when someone opens /data, and sends the room data as JSON
+// route handler and server.send() from lab 7; jasondocument and serializejson from lab 11
 void handleData() {
   Serial.println("data route accessed"); // log to serial monitor that the /data route was accessed
   JsonDocument doc; // create a JSON document to hold the data
@@ -341,7 +346,7 @@ void handleData() {
 }
 
 
-// Event handler for automatic check-out after inactivity
+// Event handler for automatic check-out after inactivity - lab 3 (claer bit 0) lab 5 (logging)
  void autoCheckout() {
   roomOccupied = false; // the room is free again
   statusByte &= ~OCCUPIED_MASK; // clear bit 0
@@ -366,15 +371,15 @@ display.begin(SSD1306_SWITCHCAPVCC); //Starts the OLED display
 delay(10);
 
 
-// Wi-Fi access point
+// Wi-Fi access point - lab 7
   WiFi.softAP(ssid, password); // creates the wifi network with name/password
     Serial.print("IP address: "); 
     Serial.println(WiFi.softAPIP()); // prints the IP address of the ESP32 to the serial monitor
 
-// Routes for the web server
+// Routes for the web server - lab 7
   server.on("/data", handleData); // when browser asks for /data, call handleData();
 
-// Server start
+// Server start - lab 7
   server.begin(); // Start the web server
     Serial.println("Server started");
 
@@ -399,7 +404,7 @@ pinMode(GREEN_LED, OUTPUT);
 pinMode(RED_LED, OUTPUT);
 
 // Help button setup
-  pinMode(HELP_BUTTON, INPUT_PULLUP); // help button pin set to input with pullup resistor
+  pinMode(HELP_BUTTON, INPUT_PULLUP); // help button pin set to input with pullup resistor - lab 10
   attachInterrupt(digitalPinToInterrupt(HELP_BUTTON), helpButton_ISR, FALLING); // attach interrupt to help button pin, triggers on falling edge (button press)
   printStatusByte(); //show starting value of status byte
 
@@ -451,7 +456,7 @@ if (rfid.PICC_IsNewCardPresent() == true && rfid.PICC_ReadCardSerial() == true)
    digitalWrite(RED_LED,!digitalRead(RED_LED));
   }
 
- // Check for help button press
+ // Check for help button press - lab 10, Lecture 8 (flag pattern)
   if (helpFlag == true) {
     helpFlag = false; // reset the help flag
     onHelpRequested(); // call the help request handler
@@ -465,7 +470,7 @@ if (rfid.PICC_IsNewCardPresent() == true && rfid.PICC_ReadCardSerial() == true)
   }
  
   
- // Timer: automatic checkout with warning first
+ // Timer: automatic checkout with warning first - lab 10 millis timers
  if (roomOccupied == true) {
   if (warningGiven == false && millis() - CHECKIN_TIME >= CHECKOUT_TIME - WARNING_TIME) { // check if warning time has passed and warning has not been given yet
     warningGiven = true; // set the warning flag to true
@@ -480,7 +485,7 @@ if (rfid.PICC_IsNewCardPresent() == true && rfid.PICC_ReadCardSerial() == true)
  }
 
 
- // Print the byte only when it changes
+ // Print the byte only when it changes 
   if (statusByte != lastPrintedStatus){ // check if the status byte has changed since the last print
     lastPrintedStatus = statusByte; // update the last printed status byte
     printStatusByte(); // print the new status byte to the serial monitor
